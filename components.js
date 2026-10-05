@@ -353,12 +353,36 @@ function uiIdle(){
   });
 }
 /** o: {orient:'landscape'|'portrait', pages:[html], title} */
+/** 5 ต.ค. 69 ตัวเลขในช่องวันที่ / แถว "รวมประจำวัน" ยาวเกินช่อง (เช่น 11.5, 26.5) เดิมถูกตัดขอบหรือชิดเส้นจนอ่านไม่ได้
+ *  → ย่อเฉพาะตัวอักษรในช่องนั้นให้พอดีช่อง เว้นขอบซ้าย-ขวา · ไม่เปลี่ยนความกว้างคอลัมน์ ไม่เปลี่ยนค่าในช่อง
+ *  ค่าที่ยาวเท่ากันใช้ขนาดเดียวกัน (แยกช่องวันที่ กับแถวรวมประจำวัน) ค่าที่พอดีช่องอยู่แล้วคงขนาดเดิม · ไม่ใช้กับตารางเวรแจก (.drs) ที่ตัดบรรทัดในช่องได้ */
+function fitDayCells(root){
+  var rg = document.createRange(), PAD = 4, MIN = 0.5;
+  $$('.dt-t', root).forEach(function(tb){
+    if (tb.closest && tb.closest('.drs')) return;
+    [$$('td.d', tb), $$('tr.sum td.sd', tb)].forEach(function(g){
+      var cells = g.filter(function(td){ return td.textContent !== ''; }), need = {};
+      var key = function(td){ return td.textContent.length; };
+      cells.forEach(function(td){
+        td.style.whiteSpace = 'nowrap';
+        rg.selectNodeContents(td);
+        var tw = rg.getBoundingClientRect().width, av = td.clientWidth - PAD, k = key(td);
+        if (tw > av && av > 0) need[k] = Math.min(need[k] || 1, av / tw);
+      });
+      cells.forEach(function(td){
+        var r = need[key(td)]; if (!r) return;
+        td.style.fontSize = (parseFloat(getComputedStyle(td).fontSize) * Math.max(MIN, r)).toFixed(2) + 'px';
+      });
+    });
+  });
+}
 function printDoc(o){
   return Promise.all([ensureDocFont(), uiIdle()]).then(function(){
     var root = $('printRoot');
     root.className = 'docs ' + o.orient + ' measuring';
     $('printPage').textContent = '@page{size:A4 ' + o.orient + ';margin:8mm}';
     root.innerHTML = o.pages.map(function(h){ return '<section class="dp' + (o.flow ? ' flow' : '') + '"><div class="dp-in">' + h + '</div></section>'; }).join('');
+    fitDayCells(root);   // 5 ต.ค. 69: ตัวเลขยาวเกินช่องวันที่ → ย่อให้พอดี (ไม่ตัดทิ้ง)
     // ชุด 07: ข้อความที่ต้องอยู่บรรทัดเดียว (ชื่อ รหัส วันที่ ช่องลงนาม) ยาวเกินช่อง → ลดขนาดอักษรทีละน้อยจนพอดี (ไม่ตัด/ไม่ขึ้นบรรทัดใหม่)
     $$('.fit', root).forEach(function(el){
       var fs = parseFloat(getComputedStyle(el).fontSize) || 14, min = fs * 0.62, n = 0;
@@ -471,7 +495,7 @@ function docGridHtml(m, foot, page, pages){
       r.days.map(function(v, i){ return '<td class="d" style="font-size:' + fDay + 'pt' + (m.dates[i].bg ? ';background:' + m.dates[i].bg : '') + '">' + dayV(v) + '</td>'; }).join('') +
       r.tail.map(function(v, i){ return '<td class="' + (m.tail[i].f === 'money' ? 'a' : 't') + '" style="font-size:' + fSum + 'pt">' + fv(v, m.tail[i].f) + '</td>'; }).join('') + '</tr>';
   });
-  h += '<tr class="sum" style="font-size:' + fSum + 'pt"><td colspan="4" class="c">รวมประจำวัน</td>' + m.daily.map(function(v){ return '<td class="c">' + (v ? docNum(v) : '') + '</td>'; }).join('') +
+  h += '<tr class="sum" style="font-size:' + fSum + 'pt"><td colspan="4" class="c">รวมประจำวัน</td>' + m.daily.map(function(v){ return '<td class="c sd">' + (v ? docNum(v) : '') + '</td>'; }).join('') +
     m.sumTail.map(function(v, i){ return '<td class="' + (m.tail[i].f === 'money' ? 'a' : 'c') + '">' + fv(v, m.tail[i].f) + '</td>'; }).join('') + '</tr></tbody></table>' +
     (m.legend ? '<div class="dt-leg">' + esc(m.legend) + '</div>' : '') + docSignBR(m.sign.left, m.sign.right) +
     '<div class="dt-foot"><i>' + esc(foot) + '</i><span>หน้า ' + page + ' / ' + pages + '</span></div></div>';

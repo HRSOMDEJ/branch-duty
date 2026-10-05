@@ -678,6 +678,7 @@ tr.cal-row.dk-WEEKEND td,tr.sheet-empty.dk-WEEKEND td{background:var(--d-weekend
 .dt-t td.t{text-align:center;font-weight:700}
 .dt-t td.a{text-align:right;font-weight:700}
 .dt-t tr.sum td{background:#dde4ee;font-weight:700;height:26px}
+.dt-t tr.sum td.sd{padding-left:0;padding-right:0}   /* 5 ต.ค. 69 ช่องรวมประจำวัน ใช้ความกว้างเต็มช่อง (ตัวเลขไม่ถูกตัด) */
 .dt-leg{font-size:10pt;color:#333;line-height:20px;margin-top:2px}
 .ds{display:flex;justify-content:space-between;margin-top:10px;padding:0 0 0 28px}
 .ds-b{width:40%;text-align:center;font-size:12pt;line-height:22px}
