@@ -1,4 +1,4 @@
-var BD_VERSION = '1.2569', BD_BUILD = '2569-10-05.1', BD_BUILD_TH = '5 ต.ค. 2569';
+var BD_VERSION = '1.2569', BD_BUILD = '2569-10-02.1', BD_BUILD_TH = '2 ต.ค. 2569';
 /* BRAND (ชื่อระบบ โลโก้ สี ประกาศ): อ่านค่าที่แคชไว้ในเครื่องก่อน แล้วขอค่าล่าสุดจาก backend ตอนเริ่มแอป (ดู init ใน help.js) */
 var BRAND = (function(){ try { return JSON.parse(localStorage.getItem('bd_brand') || 'null'); } catch (e) { return null; } })();
 /* ================= แกนหลัก ================= */
