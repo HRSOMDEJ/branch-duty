@@ -1112,3 +1112,24 @@ tr.row-dr td{background:#fffaf0}
 .dt-t td.fit{white-space:nowrap}
 .d32 .ds-b{width:49%}
 .pk-w{display:flex;flex-direction:column;min-width:0}.pk-w .form-label{white-space:nowrap}.pk-btn{display:inline-flex;align-items:center;gap:4px}
+
+/* ===== ชุด 10 (2 ธ.ค. 69) · ครึ่งเวร · วิธีจ่ายรายเวร · งดค่าอาหาร · ปิดศูนย์รายศูนย์ ===== */
+td.sc.sc-multi{padding:0!important;vertical-align:top}
+.sc-part{position:relative;padding:6px 40px 6px 10px;cursor:pointer;min-height:46px}
+.sc-part+.sc-part{border-top:1px dashed #d5d8e6}
+.sc-part.sc-ok{background:#f1fbf6;box-shadow:inset 3px 0 0 #34c38f}
+.sc-part.sc-bad{background:#fff4f4;box-shadow:inset 3px 0 0 var(--bad)}
+.sc-part.sc-dr{outline:2px dashed #f0a020;outline-offset:-3px}
+.sc-part:hover{filter:brightness(.98)}
+.sc-add-half{display:block;margin-top:6px;opacity:.85}
+.pm-tag{background:#eef2ff;color:#3b4bc8;border-color:#c9d1ff}
+.mo-tag{background:#fff6e5;color:#a05a00;border-color:#ffd99a}
+.sw-cl{color:#8a5a00}
+.th-cl{position:relative}.th-cl .cl-ic{position:absolute;top:1px;right:2px;font-size:9px;color:#b45309}
+.cl-list .cl-i{display:grid;grid-template-columns:120px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line,#e5e7f0);border-radius:12px;margin-bottom:8px;background:#fff}
+.cl-list .cl-i.cal{background:#f6f7fb}
+.cl-list .cl-d b{display:block}.cl-list .cl-d small{color:var(--muted)}
+.cl-list .cl-t{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cl-modes{display:flex;flex-wrap:wrap;gap:6px}.cl-modes button{border:1px solid #d5d8e6;background:#fff;border-radius:10px;padding:6px 10px;font-size:13px}
+.cl-modes button.on{background:var(--brand,#3b4bc8);color:#fff;border-color:transparent}
+@media (max-width:767px){.cl-list .cl-i{grid-template-columns:1fr}.sc-part{padding:5px 30px 5px 6px}}

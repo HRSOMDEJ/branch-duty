@@ -1,4 +1,4 @@
-var BD_VERSION = '1.2569', BD_BUILD = '2569-10-02.1', BD_BUILD_TH = '2 ต.ค. 2569';
+var BD_VERSION = '1.2569', BD_BUILD = '2569-12-02.1', BD_BUILD_TH = '2 ธ.ค. 2569';
 /* BRAND (ชื่อระบบ โลโก้ สี ประกาศ): อ่านค่าที่แคชไว้ในเครื่องก่อน แล้วขอค่าล่าสุดจาก backend ตอนเริ่มแอป (ดู init ใน help.js) */
 var BRAND = (function(){ try { return JSON.parse(localStorage.getItem('bd_brand') || 'null'); } catch (e) { return null; } })();
 /* ================= แกนหลัก ================= */
@@ -588,6 +588,7 @@ var MENU = [
   { id: 'plan', icon: 'grid-3x3-gap', text: 'จัดตารางเวร', show: function(){ return has('BRANCH'); } },
   { id: 'entry', icon: 'ui-checks-grid', text: 'บันทึกการปฏิบัติงาน', show: function(){ return has('BRANCH'); } },
   { id: 'followup', icon: 'clipboard2-pulse', text: 'รายงานติดตามปัญหา', show: function(){ return has('BRANCH'); } },
+  { id: 'closures', icon: 'slash-circle', text: 'ปิดศูนย์ (ทั้งวัน / บางช่วง)', show: function(){ return has('BRANCH'); } },
   { sec: 'งานส่วนกลาง', show: function(){ return isCentral(); } },
   { id: 'control', icon: 'broadcast-pin', text: 'ศูนย์ควบคุม 4 ศูนย์', show: function(){ return isCentral(); } },
   { id: 'close', icon: 'shield-check', text: 'ตรวจและปิดรอบ', show: function(){ return isCentral(); } },

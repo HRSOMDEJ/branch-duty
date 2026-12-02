@@ -146,12 +146,12 @@ function drawBooking(b){
   for (var i = 0; i < first; i++) h += '<div></div>';
   b.dates.forEach(function(x){
     var past = x.date < S.boot.today;
-    h += '<div class="day ' + dk(x.color) + (x.date === S.boot.today ? ' today' : '') + (x.kind === 'CLOSED' ? ' closed' : '') + (past ? ' past' : '') + '"><div class="dn"><span>' + x.d + '</span>' + (x.color !== 'WORK' && x.color !== 'WEEKEND' ? '<span class="dpill dk-' + x.color + '" title="' + esc(x.note) + '">' + esc(x.note || (S.boot.dayColors[x.color] || {}).name || '').slice(0, 12) + '</span>' : '') + '</div>';
+    h += '<div class="day ' + dk(x.color) + (x.date === S.boot.today ? ' today' : '') + (x.kind === 'CLOSED' ? ' closed' : '') + (past ? ' past' : '') + '"><div class="dn"><span>' + x.d + '</span>' + (x.color !== 'WORK' && x.color !== 'WEEKEND' ? '<span class="dpill dk-' + x.color + '" title="' + esc(x.note) + '">' + esc(x.note || (S.boot.dayColors[x.color] || {}).name || '').slice(0, 12) + '</span>' : '') + (x.closedNote ? '<span class="dpill dk-CLOSED" title="' + esc(x.closedNote) + '"><i class="bi bi-slash-circle"></i> ปิดบางช่วง</span>' : '') + '</div>';
     ['D', 'E'].forEach(function(s){
       var c = b.cells[P.id + '|' + x.date + '|' + s];
       if (!c) return;
       var mine = c.people.filter(function(p){ return p.mine; })[0];
-      var full = c.n >= c.q;
+      var full = c.full !== undefined ? c.full : c.n >= c.q;   // ชุด 10: ครึ่งเวรนับครึ่งคน
       h += '<button type="button" class="bslot' + (mine ? ' mine' : full ? ' full' : '') + (mine && mine.pending ? ' pend' : '') + '" data-k="' + esc(P.id + '|' + x.date + '|' + s) + '"' + (past && !b.manage ? ' disabled' : '') + '>' +
         '<span class="bs-l">' + esc(slotL(s).s) + '</span><span class="bs-n">' + c.n + '/' + c.q + '</span><span class="bs-bar"><i style="width:' + Math.min(100, c.q ? c.n / c.q * 100 : 100) + '%"></i></span>' + (mine ? '<i class="bi bi-person-check-fill bs-me"></i>' : '') + '</button>';
     });
@@ -168,14 +168,15 @@ function openSlot(k){
   var mine = c.people.filter(function(p){ return p.mine; })[0];
   var times = s === 'D' ? P.day : P.eve;
   var body = '<div class="slot-sum" style="--bc:' + esc(brOf(b.branchId).color) + '"><div><b>' + esc(dateTh(date)) + '</b><div>' + brChip(b.branchId) + ' ' + esc(posShort(P.name)) + ' · ' + slotTag(s) + ' ' + esc(slotL(s).name) + '</div></div><div class="ss-q"><b>' + c.n + '</b>/' + c.q + '<small>คน</small></div></div>' +
-    '<div class="small-muted mb-1">ผู้ลงเวรช่วงนี้</div><div class="ss-people">' + (c.people.length ? c.people.map(function(p){ return '<div class="ssp' + (p.mine ? ' me' : '') + '"><span class="ln">ใบที่ ' + p.line + '</span><b>' + esc(p.name) + '</b><small>' + esc(p.times) + '</small>' + (p.pending ? '<span class="pill p-warn">รอยืนยัน</span>' : '') + (b.manage && !p.worked ? '<button class="btn btn-sm btn-link text-danger p-0 ms-auto" onclick="slotRemove(\'' + p.id + '\',\'' + esc(p.name) + '\')">นำออก</button>' : '') + '</div>'; }).join('') : '<div class="small-muted">ยังไม่มีผู้ลงเวร</div>') + '</div>' +
+    (b.dates.filter(function(z){ return z.date === date && z.closedNote; }).map(function(z){ return '<div class="wbanner mb-2"><i class="bi bi-slash-circle"></i> ' + esc(z.closedNote) + '</div>'; }).join('')) + '<div class="small-muted mb-1">ผู้ลงเวรช่วงนี้</div><div class="ss-people">' + (c.people.length ? c.people.map(function(p){ return '<div class="ssp' + (p.mine ? ' me' : '') + '"><span class="ln">ใบที่ ' + p.line + '</span><b>' + esc(p.name) + '</b><small>' + esc(p.times) + '</small>' + (p.pending ? '<span class="pill p-warn">รอยืนยัน</span>' : '') + (b.manage && !p.worked ? '<button class="btn btn-sm btn-link text-danger p-0 ms-auto" onclick="slotRemove(\'' + p.id + '\',\'' + esc(p.name) + '\')">นำออก</button>' : '') + '</div>'; }).join('') : '<div class="small-muted">ยังไม่มีผู้ลงเวร</div>') + '</div>' +
     (times.length > 1 ? '<label class="form-label mt-3" for="slTime">เวลาปฏิบัติงาน</label><select class="form-select" id="slTime">' + times.map(function(t){ return '<option>' + esc(t) + '</option>'; }).join('') + '</select>' : '');
   var btns = [{ text: 'ปิด', cls: 'btn-ghost' }];
   if (b.canBook) {
     if (mine && mine.pending) btns.push({ text: '<i class="bi bi-x-lg"></i> ยกเลิกเวรของฉัน', cls: 'btn-danger-soft', onClick: function(){ bkSave('cancelBooking', { id: mine.id }, k, false, 'ยกเลิกเวรแล้ว'); } });
-    if (b.manage && c.n < c.q) btns.push({ text: '<i class="bi bi-person-plus"></i> ลงเวรแทน', cls: 'btn-soft', onClick: function(){ var t = $('slTime') ? $('slTime').value : times[0];
+    var cFull = c.full !== undefined ? c.full : c.n >= c.q;
+    if (b.manage && !cFull) btns.push({ text: '<i class="bi bi-person-plus"></i> ลงเวรแทน', cls: 'btn-soft', onClick: function(){ var t = $('slTime') ? $('slTime').value : times[0];
       setTimeout(function(){ pickPerson('ลงเวรแทน · ' + dateTh(date), P.jobId).then(function(pp){ if (pp) bkSave('book', { positionId: P.id, date: date, slot: s, times: t, empCode: pp.c }, k, pp.n, 'ลงเวร ' + pp.n + ' แล้ว'); }); }, 300); } });
-    if (!mine && c.n < c.q && (S.boot.myJobs || []).indexOf(P.jobId) >= 0) btns.push({ text: '<i class="bi bi-calendar2-check"></i> ลงตารางเวรนี้', cls: 'btn-brand', onClick: function(){ var t = $('slTime') ? $('slTime').value : times[0];
+    if (!mine && !cFull && (S.boot.myJobs || []).indexOf(P.jobId) >= 0) btns.push({ text: '<i class="bi bi-calendar2-check"></i> ลงตารางเวรนี้', cls: 'btn-brand', onClick: function(){ var t = $('slTime') ? $('slTime').value : times[0];
       bkSave('book', { positionId: P.id, date: date, slot: s, times: t }, k, 'me', 'ลงตารางเวรเรียบร้อย รอศูนย์ยืนยัน'); } });
   }
   modal('ช่วงเวร', body, btns);
@@ -393,6 +394,7 @@ function enOv(x){
     if (u.empCode) { y.empCode = u.empCode; y.name = u.name; y.hrPos = u.hrPos || ''; y.partTime = !!u.pt; y.stopNote = u.x ? 'พ้นสภาพแล้ว' + (u.ds ? ' · วันสิ้นสุดตาม HR ' + thDate(u.ds) : '') : ''; y.scanStatus = ''; y.scanIn = ''; y.scanOut = ''; y.flags = []; }
     if (u.times) { var t = u.times.split('-'); y.timeIn = t[0]; y.timeOut = t[1]; }
     if ('payMode' in u) y.payMode = u.payMode;
+    if ('mealOff' in u) { y.mealOff = u.mealOff; y.mealOffNote = u.mealOffNote || ''; if (u.mealOff) y.meal = 0; }
     if ('earlyDecision' in u) { y.earlyDecision = u.earlyDecision; y.earlyReason = u.earlyReason; }
   }
   if (r.abs[x.id] != null) { y.workStatus = 'ABSENT'; y.note = r.abs[x.id]; }
@@ -442,7 +444,7 @@ function drawEntry(){
   if (EN.sheet >= pages.length) EN.sheet = pages.length - 1;
   var cur = pages[EN.sheet], d = cur.d, P = cur.p, k = cur.k, multi = EN.list.length > 1;
   var mine = enItems(d).filter(function(x){ return x.positionId === P.positionId && +x.lineNo === k; });
-  var at = {}; mine.forEach(function(x){ var key = x.date + '|' + x.slot, o = at[key]; if (!o || o.workStatus === 'ABSENT' || x._new) at[key] = x; });
+  var at = {}; mine.forEach(function(x){ var key = x.date + '|' + x.slot; (at[key] = at[key] || []).push(x); });   // ชุด 10: ครึ่งเช้า + ครึ่งบ่ายอยู่ช่องเดียวกันได้
   var sheetItems = mine.filter(function(x){ return x.workStatus !== 'ABSENT'; });
   var todo = sheetItems.filter(function(x){ return x.workStatus !== 'WORKED' && x.date <= d.today; });
   var redOf = function(pg){ return pg.d.items.some(function(x){ return x.positionId === pg.p.positionId && +x.lineNo === pg.k && x.red && !EN.dr.conf[x.id]; }); };
@@ -455,7 +457,7 @@ function drawEntry(){
     '<div class="tbl paper-tbl"><table class="table sheet-g"><thead><tr><th rowspan="2" class="sw-d">วันที่</th><th class="sw-s">' + esc(slotL('D').name) + ' ' + esc(P.day.join(' / ') || '') + '</th><th class="sw-s">' + esc(slotL('E').name) + ' ' + esc(P.eve.join(' / ') || '—') + '</th></tr></thead><tbody>';
   d.dates.forEach(function(x, i){
     var q = P.quota[i] || { D: 0, E: 0 };
-    h += '<tr class="' + dk(x.color) + '"><td class="sw-d"><b>' + x.d + '</b> <small>' + TH_D[x.dow] + '</small>' + (x.color !== 'WORK' && x.color !== 'WEEKEND' && x.note ? '<div class="sw-note">' + esc(x.note) + '</div>' : '') + '</td>' +
+    h += '<tr class="' + dk(x.color) + '"><td class="sw-d"><b>' + x.d + '</b> <small>' + TH_D[x.dow] + '</small>' + (x.color !== 'WORK' && x.color !== 'WEEKEND' && x.note ? '<div class="sw-note">' + esc(x.note) + '</div>' : '') + (x.closedNote ? '<div class="sw-note sw-cl"><i class="bi bi-slash-circle"></i> ' + esc(x.closedNote) + '</div>' : '') + '</td>' +
       ['D', 'E'].map(function(s){ return sheetCell(at[x.date + '|' + s], x, s, k <= q[s], d.editable, P, k); }).join('') + '</tr>';
   });
   h += '</tbody></table></div><div class="paper-sign"><div><i></i>ผู้ตรวจสอบการลงเวลาปฏิบัติงาน</div><div><i></i>ผู้จัดการศูนย์บริการสุขภาพสาขา</div></div></div></div>';
@@ -464,9 +466,9 @@ function drawEntry(){
   $('pvNext').onclick = function(){ EN.sheet++; drawEntry(); $('enPaper').classList.add('flip-next'); };
   $$('.pv-dots i').forEach(function(el){ el.onclick = function(){ EN.sheet = +el.dataset.i; drawEntry(); }; });
   if ($('enOkSheet')) $('enOkSheet').onclick = function(){ enConfirm(todo.map(function(x){ return x.id; })); };
-  $$('#enBody [data-cell]').forEach(function(el){ el.onclick = function(e){ if (e.target.closest('.sc-cf')) return; openDuty(el.dataset.cell); }; });
+  $$('#enBody [data-cell]').forEach(function(el){ el.onclick = function(e){ if (e.target.closest('.sc-cf') || e.target.closest('.sc-add')) return; e.stopPropagation(); openDuty(el.dataset.cell); }; });
   $$('#enBody .sc-cf').forEach(function(el){ el.onclick = function(e){ e.stopPropagation(); enConfirm([el.dataset.id]); }; });
-  $$('#enBody [data-add]').forEach(function(el){ el.onclick = function(){ var a = el.dataset.add.split('|'); enAdd(d.branchId, a[0], a[1], a[2], +a[3]); }; });
+  $$('#enBody [data-add]').forEach(function(el){ el.onclick = function(e){ e.stopPropagation(); var a = el.dataset.add.split('|'); enAdd(d.branchId, a[0], a[1], a[2], +a[3], a[4] || ''); }; });
 }
 document.addEventListener('keydown', function(e){
   if (S.page !== 'entry') return;
@@ -475,24 +477,43 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'ArrowRight' && $('pvNext') && !$('pvNext').disabled) $('pvNext').click();
   if (e.key === 'ArrowLeft' && $('pvPrev') && !$('pvPrev').disabled) $('pvPrev').click();
 });
-function sheetCell(x, day, s, inQuota, editable, P, k){
-  if (!x || x.workStatus === 'ABSENT') {
-    var ab = x && x.workStatus === 'ABSENT';
+function sheetCell(list, day, s, inQuota, editable, P, k){
+  list = list || [];
+  var live = list.filter(function(x){ return x.workStatus !== 'ABSENT'; }), ab = list.filter(function(x){ return x.workStatus === 'ABSENT'; })[0];
+  var canAdd = editable && day.date <= S.boot.today && (s === 'D' ? P.day.length : P.eve.length);
+  if (!live.length) {
     if (day.kind === 'CLOSED') return '<td class="sc sc-off">ปิดศูนย์</td>';
     if (!inQuota && !ab) return '<td class="sc sc-dark"></td>';
-    return '<td class="sc sc-empty' + (ab && x._dr ? ' sc-dr' : '') + '">' + (ab ? '<span class="sc-ab" data-cell="' + x.id + '"><i class="bi bi-person-x"></i> ' + esc(x.name) + ' <small>ไม่มา' + (x._dr ? ' · ยังไม่บันทึก' : '') + '</small></span>' : '') +
-      (editable && day.date <= S.boot.today && (s === 'D' ? P.day.length : P.eve.length) ? '<button class="sc-add" data-add="' + P.positionId + '|' + day.date + '|' + s + '|' + (k || 0) + '"><i class="bi bi-plus-lg"></i> เพิ่ม</button>' : '') + '</td>';
+    return '<td class="sc sc-empty' + (ab && ab._dr ? ' sc-dr' : '') + '">' + (ab ? '<span class="sc-ab" data-cell="' + ab.id + '"><i class="bi bi-person-x"></i> ' + esc(ab.name) + ' <small>ไม่มา' + (ab._dr ? ' · ยังไม่บันทึก' : '') + '</small></span>' : '') +
+      (canAdd ? '<button class="sc-add" data-add="' + P.positionId + '|' + day.date + '|' + s + '|' + (k || 0) + '|"><i class="bi bi-plus-lg"></i> เพิ่ม</button>' : '') + '</td>';
   }
+  // ชุด 10: ครึ่งเวร · มีครึ่งเดียว → ปุ่มเพิ่มครึ่งที่เหลือ (ลงใบเดียวกัน)
+  var hk = (S.boot.halfShifts || HALF_KEYS), hOf = function(x){ return x.slot === 'D' ? hk[x.timeIn + '-' + x.timeOut] || '' : ''; };
+  var halves = live.map(hOf), comp = '';
+  if (live.length === 1 && halves[0]) comp = Object.keys(hk).filter(function(t){ return hk[t] !== halves[0]; })[0] || '';
+  var addHalf = comp && canAdd && day.kind !== 'CLOSED' ? '<button class="sc-add sc-add-half" data-add="' + P.positionId + '|' + day.date + '|' + s + '|' + (k || 0) + '|' + comp + '"><i class="bi bi-plus-lg"></i> ' + (hk[comp] === 'PM' ? 'ครึ่งบ่าย' : 'ครึ่งเช้า') + '</button>' : '';
+  if (live.length === 1) return scItem(live[0], editable, P, 'td', addHalf);
+  return '<td class="sc sc-multi">' + live.sort(function(a, b){ return a.timeIn < b.timeIn ? -1 : 1; }).map(function(x){ return scItem(x, editable, P, 'div', ''); }).join('') + '</td>';
+}
+/** เนื้อหาช่องของเวร 1 รายการ (tag = td ทั้งช่อง หรือ div เมื่อมีหลายคนในช่องเดียว) */
+function scItem(x, editable, P, tag, extra){
   var past = x.date <= S.boot.today;
   var cls = x.red ? 'bad' : x.workStatus === 'WORKED' ? 'ok' : past ? 'todo' : 'plan';
-  return '<td class="sc sc-' + cls + (x._dr ? ' sc-dr' : '') + '" data-cell="' + x.id + '"' + (x._dr ? ' title="แก้ไขแล้ว ยังไม่บันทึก"' : '') + '><div class="sc-n"><b>' + esc(x.name) + '</b>' + (x.stopNote ? stopPill('', true) : '') + '<small class="tnum">' + esc(x.empCode) + (x.partTime ? ' · ชม.' : '') + '</small></div>' +
-    '<div class="sc-m">' + (isStd(x, P) ? '' : '<span class="tag">' + esc(x.timeIn + '–' + x.timeOut) + '</span>') + (x.payType === 'HOURLY' ? '<span class="sc-h">' + hrs(x.workStatus === 'WORKED' && !x._dr ? x.hours : x.planned) + ' ชม.</span>' : x.payType === 'FULLTIME' ? '<span class="sc-h ft">FT' + (x.meal ? ' ☕' : '') + '</span>' : '') +
-    (x.scanStatus && past ? '<span class="sc-scan ' + scanCls(x.scanStatus) + '" title="' + esc(x.scanStatus) + '"><i class="bi bi-fingerprint"></i>' + esc(x.scanOut || x.scanIn || '') + '</span>' : '') + (x.attachIds.length ? '<i class="bi bi-paperclip" title="มีใบลืมสแกน"></i>' : '') + (x._dr ? '<span class="dr-tag">' + (x._new ? 'เพิ่มใหม่' : 'แก้ไข') + '</span>' : '') + '</div>' +
+  var mo = x.mealOff && (S.boot.mealOff || {})[x.mealOff];
+  return '<' + tag + ' class="' + (tag === 'td' ? 'sc' : 'sc-part') + ' sc-' + cls + (x._dr ? ' sc-dr' : '') + '" data-cell="' + x.id + '"' + (x._dr ? ' title="แก้ไขแล้ว ยังไม่บันทึก"' : '') + '><div class="sc-n"><b>' + esc(x.name) + '</b>' + (x.stopNote ? stopPill('', true) : '') + '<small class="tnum">' + esc(x.empCode) + (x.partTime ? ' · ชม.' : '') + '</small></div>' +
+    '<div class="sc-m">' + (isStd(x, P) && tag === 'td' && !(x.slot === 'D' && (S.boot.halfShifts || HALF_KEYS)[x.timeIn + '-' + x.timeOut]) ? '' : '<span class="tag">' + esc(x.timeIn + '–' + x.timeOut) + '</span>') + (x.payType === 'HOURLY' ? '<span class="sc-h">' + hrs(x.workStatus === 'WORKED' && !x._dr ? x.hours : x.planned) + ' ชม.</span>' : x.payType === 'FULLTIME' ? '<span class="sc-h ft">FT' + (x.meal ? ' ☕' : '') + '</span>' : '') +
+    (x.payMode ? '<span class="tag pm-tag" title="กำหนดวิธีจ่ายรายเวร">' + (x.payMode === 'HOURLY' ? '$ รายชม.' : '# ไม่จ่าย ชม.') + '</span>' : '') + (mo ? '<span class="tag mo-tag" title="' + esc('งดค่าอาหาร: ' + mo.name + (x.mealOffNote ? ' · ' + x.mealOffNote : '')) + '">งด☕ ' + esc(mo.name) + '</span>' : '') +
+    (x.scanStatus && past ? '<span class="sc-scan ' + scanCls(x.scanStatus) + '" title="' + esc(x.scanStatus) + '"><i class="bi bi-fingerprint"></i>' + esc(x.scanOut || x.scanIn || (x.scanStatus === S.boot.scan.SKIP ? 'ไม่ต้องตรวจ' : '')) + '</span>' : '') + (x.attachIds.length ? '<i class="bi bi-paperclip" title="มีใบลืมสแกน"></i>' : '') + (x._dr ? '<span class="dr-tag">' + (x._new ? 'เพิ่มใหม่' : 'แก้ไข') + '</span>' : '') + '</div>' +
     (x.flags.length ? '<div class="sc-f">' + flagChips(x.flags.filter(function(f){ return f !== 'NOT_CONFIRMED' && f !== 'LEGACY'; }), 2, x.stopNote) + '</div>' : '') +
-    (editable && past && x.workStatus !== 'WORKED' ? '<button class="sc-cf" data-id="' + x.id + '" title="ตรงตามใบ"><i class="bi bi-check-lg"></i></button>' : x.workStatus === 'WORKED' ? '<i class="bi bi-check-circle-fill sc-done" title="' + (x._dr ? 'ยืนยัน (ยังไม่บันทึก)' : 'ยืนยันแล้ว') + '"></i>' : '') + '</td>';
+    (editable && past && x.workStatus !== 'WORKED' ? '<button class="sc-cf" data-id="' + x.id + '" title="ตรงตามใบ"><i class="bi bi-check-lg"></i></button>' : x.workStatus === 'WORKED' ? '<i class="bi bi-check-circle-fill sc-done" title="' + (x._dr ? 'ยืนยัน (ยังไม่บันทึก)' : 'ยืนยันแล้ว') + '"></i>' : '') + (extra || '') + '</' + tag + '>';
 }
 function isStd(x, P){ var k = x.timeIn + '-' + x.timeOut; return (x.slot === 'D' ? P.day : P.eve).indexOf(k) >= 0; }
-function scanCls(s){ var sc = S.boot.scan; return s === sc.OK || s === sc.OK_DOC ? 'ok' : s === sc.PENDING ? 'pend' : 'bad'; }
+function scanCls(s){ var sc = S.boot.scan; return s === sc.OK || s === sc.OK_DOC ? 'ok' : s === sc.PENDING || s === sc.SKIP ? 'pend' : 'bad'; }
+/** ชุด 10: ตัวเลือกวิธีจ่ายรายเวร (ผู้ดูแลศูนย์/เจ้าหน้าที่กลาง) */
+function payModeSelect(id, val, pt){
+  return '<label class="form-label" for="' + id + '">วิธีจ่ายเวรนี้</label><select class="form-select" id="' + id + '"><option value="">ตามข้อมูลบุคลากร' + (pt === null || pt === undefined ? '' : ' (' + (pt ? 'จ่ายรายชั่วโมง' : 'ประจำศูนย์') + ')') + '</option>' +
+    '<option value="HOURLY"' + (val === 'HOURLY' ? ' selected' : '') + '>$ จ่ายรายชั่วโมง (Part Time / ประจำจากหน่วยงานอื่น)</option><option value="FULLTIME"' + (val === 'FULLTIME' ? ' selected' : '') + '># ไม่จ่ายรายชั่วโมง (ประจำศูนย์ Full Time)</option></select>';
+}
 /** "ตรงตามใบ" → ร่าง (ช่องเป็นสีเขียวทันที) · บันทึกจริงเมื่อกด "บันทึก" */
 function enConfirm(ids){
   var n = 0;
@@ -508,18 +529,19 @@ function enConfirm(ids){
   enRedraw();
 }
 /** เพิ่มผู้ปฏิบัติงานในช่องว่างของใบที่กำลังดู (ลงใบนั้น) → ร่าง */
-function enAdd(b, pid, date, s, k){
+function enAdd(b, pid, date, s, k, times){
   var P = posOf(pid) || {};
   var d = EN.list.filter(function(x){ return x.branchId === b; })[0], SP = d && d.sheets.filter(function(x){ return x.positionId === pid; })[0];
   pickPerson('เพิ่มผู้ปฏิบัติงาน · ' + dateTh(date) + ' · ' + slotL(s).name + (k ? ' · ใบที่ ' + k : ''), P.jobId, 'กรณีมาปฏิบัติงานจริงแต่ไม่ได้อยู่ในตาราง (เป็นยืนยันแล้ว · กด "บันทึก" เพื่อบันทึกจริง)').then(function(pp){
     if (!pp) return;
     var dup = enItems(d).some(function(x){ return x.date === date && x.slot === s && x.empCode === pp.c && x.workStatus !== 'ABSENT'; });
     if (dup) return alertBox('ซ้ำ', pp.n + ' มีเวร' + slotL(s).name + 'วันนี้แล้ว', 'info');
-    var t = ((s === 'D' ? SP && SP.day : SP && SP.eve) || [])[0] || '-', tt = t.split('-'), key = 'a' + Date.now() + Math.floor(Math.random() * 1000);
-    EN.dr.add.push({ key: key, branchId: b, positionId: pid, date: date, slot: s, empCode: pp.c, lineNo: k || 0, item: {
+    var t = times || ((s === 'D' ? SP && SP.day : SP && SP.eve) || [])[0] || '-', tt = t.split('-'), key = 'a' + Date.now() + Math.floor(Math.random() * 1000);
+    EN.dr.add.push({ key: key, branchId: b, positionId: pid, date: date, slot: s, empCode: pp.c, lineNo: k || 0, times: times || '', payMode: '', item: {
       id: 'new:' + key, _new: true, _dr: true, branchId: b, positionId: pid, posName: P.name, date: date, slot: s, lineNo: k || 0, empCode: pp.c, name: pp.n, hrPos: pp.h, partTime: !!pp.pt,
-      stopNote: pp.x ? 'พ้นสภาพแล้ว' : '', timeIn: tt[0] || '', timeOut: tt[1] || '', workStatus: 'WORKED', flags: pp.x ? ['RESIGNED'] : [], attachIds: [], payType: '', planned: 0, hours: 0, amount: 0, meal: 0, scanStatus: '', red: false, source: 'BRANCH' } });
+      stopNote: pp.x ? 'พ้นสภาพแล้ว' : '', timeIn: tt[0] || '', timeOut: tt[1] || '', workStatus: 'WORKED', flags: pp.x ? ['RESIGNED'] : [], attachIds: [], payType: '', planned: 0, hours: 0, amount: 0, meal: 0, scanStatus: '', red: false, source: 'BRANCH', payMode: '' } });
     enRedraw();
+    if (times) setTimeout(function(){ openDuty('new:' + key); }, 250);   // ชุด 10: เพิ่มครึ่งเวรที่เหลือ → เปิดให้เลือกวิธีจ่ายทันที (รายการอื่นกดที่ชื่อเพื่อแก้เวลา/วิธีจ่าย)
   });
 }
 /** รายละเอียดเวร + การดำเนินการ (เป็นร่างทั้งหมด ยกเว้นแนบใบลืมสแกน) */
@@ -527,9 +549,17 @@ function openDuty(id){
   var f = enFind(id); if (!f) return;
   var d = f.d, x = f.x, o = f.o;
   if (x._new) {
-    return modal('รายการที่เพิ่ม (ยังไม่บันทึก)', '<div class="dd-h"><div><b>' + esc(x.name) + '</b> <span class="small-muted tnum">' + esc(x.empCode) + ' · ' + esc(x.hrPos || '') + '</span><div>' + esc(dateTh(x.date)) + ' · ' + slotTag(x.slot) + ' ' + esc(x.timeIn + '–' + x.timeOut) + (x.lineNo ? ' · ใบที่ ' + x.lineNo : '') + '</div></div></div>' +
-      (x.stopNote ? '<div class="dd-stop mt-2"><i class="bi bi-person-dash"></i> ' + esc(x.stopNote) + ' · ลงเวรได้ ระบบติดธงส้มให้ตรวจ</div>' : '') + '<div class="small-muted mt-2">จะบันทึกเป็น "ยืนยันแล้ว" เมื่อกดปุ่ม "บันทึก" ด้านล่างจอ</div>',
-      [{ text: 'ปิด', cls: 'btn-ghost' }, { text: '<i class="bi bi-trash"></i> เอารายการนี้ออก', cls: 'btn-danger-soft', onClick: function(){ EN.dr.add = EN.dr.add.filter(function(a){ return 'new:' + a.key !== id; }); enRedraw(); } }]);
+    var A = EN.dr.add.filter(function(a){ return 'new:' + a.key === id; })[0] || {};
+    var SPn = d.sheets.filter(function(z){ return z.positionId === x.positionId; })[0] || { day: [], eve: [] }, tl = (x.slot === 'D' ? SPn.day : SPn.eve).slice();
+    if (tl.indexOf(x.timeIn + '-' + x.timeOut) < 0) tl.unshift(x.timeIn + '-' + x.timeOut);
+    var nb = '<div class="dd-h"><div><b>' + esc(x.name) + '</b> <span class="small-muted tnum">' + esc(x.empCode) + ' · ' + esc(x.hrPos || '') + '</span><div>' + esc(dateTh(x.date)) + ' · ' + slotTag(x.slot) + ' ' + esc(x.timeIn + '–' + x.timeOut) + (x.lineNo ? ' · ใบที่ ' + x.lineNo : '') + '</div></div></div>' +
+      (x.stopNote ? '<div class="dd-stop mt-2"><i class="bi bi-person-dash"></i> ' + esc(x.stopNote) + ' · ลงเวรได้ ระบบติดธงส้มให้ตรวจ</div>' : '') +
+      '<div class="row g-2 mt-1"><div class="col-sm-6"><label class="form-label" for="nwTime">เวลา</label><select class="form-select" id="nwTime">' + tl.map(function(t){ return '<option' + (t === x.timeIn + '-' + x.timeOut ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="col-sm-6">' + payModeSelect('nwPay', A.payMode || '', x.partTime) + '</div></div>' +
+      '<div class="small-muted mt-2">จะบันทึกเป็น "ยืนยันแล้ว" เมื่อกดปุ่ม "บันทึก" ด้านล่างจอ</div>';
+    return modal('รายการที่เพิ่ม (ยังไม่บันทึก)', nb,
+      [{ text: 'ปิด', cls: 'btn-ghost' }, { text: '<i class="bi bi-trash"></i> เอารายการนี้ออก', cls: 'btn-danger-soft', onClick: function(){ EN.dr.add = EN.dr.add.filter(function(a){ return 'new:' + a.key !== id; }); enRedraw(); } },
+       { text: '<i class="bi bi-check2-square"></i> ใช้ค่านี้', cls: 'btn-soft', onClick: function(){ var t = $('nwTime').value, tt = t.split('-'); A.times = t; A.payMode = $('nwPay').value; A.item.timeIn = tt[0]; A.item.timeOut = tt[1]; A.item.payMode = A.payMode; enRedraw(); } }]);
   }
   var P = d.sheets.filter(function(s){ return s.positionId === x.positionId; })[0] || { day: [], eve: [] };
   var ed = d.editable, times = (x.slot === 'D' ? P.day : P.eve).slice();
@@ -540,14 +570,19 @@ function openDuty(id){
     '<div class="dd-pay">' + (x.payType === 'HOURLY' ? '<b>' + hrs(x.workStatus === 'WORKED' && !x._dr ? x.hours : x.planned) + '</b> ชม.<small>' + money(x.amount || x.planned * x.rate) + ' บาท</small>' : x.payType === 'FULLTIME' ? '<b>Full Time</b><small>' + (x.meal ? 'ค่าอาหาร' : 'ไม่จ่ายรายชั่วโมง') + '</small>' : '<b>—</b>') + '</div></div>' +
     '<div class="dd-grid"><div><span>การปฏิบัติงาน</span>' + (x.workStatus === 'WORKED' ? '<span class="pill p-ok">ยืนยันแล้ว' + (EN.dr.conf[id] ? ' (ร่าง)' : '') + '</span> <small class="small-muted">' + esc(EN.dr.conf[id] ? '' : x.confirmedBy || '') + '</small>' : x.workStatus === 'ABSENT' ? '<span class="pill p-mute">ไม่มา</span> ' + esc(x.note) : '<span class="pill p-slate">รอยืนยัน</span>') + '</div>' +
     '<div><span>สแกนนิ้ว</span>' + scanPill(x.scanStatus) + (x.scanIn ? ' <small>' + esc(x.scanIn) + (x.scanOut && x.scanOut !== x.scanIn ? ' – ' + esc(x.scanOut) : '') + '</small>' : '') + '</div>' +
-    '<div><span>กลุ่มการจ่าย</span>' + (x.partTime ? 'จ่ายรายชั่วโมงทุกช่วง' : 'บุคลากรประจำศูนย์') + (x.payMode ? ' <span class="tag">กำหนดรายเวร</span>' : '') + '</div>' +
+    '<div><span>กลุ่มการจ่าย</span>' + (x.payMode === 'HOURLY' ? 'จ่ายรายชั่วโมง <span class="tag">กำหนดรายเวร</span>' : x.payMode === 'FULLTIME' ? 'ไม่จ่ายรายชั่วโมง (ประจำศูนย์) <span class="tag">กำหนดรายเวร</span>' : x.partTime ? 'จ่ายรายชั่วโมงทุกช่วง' : 'บุคลากรประจำศูนย์') + '</div>' +
+    (x.mealOff ? '<div><span>ค่าอาหาร</span>งด · ' + esc(((S.boot.mealOff || {})[x.mealOff] || {}).name || x.mealOff) + (x.mealOffNote ? ' (' + esc(x.mealOffNote) + ')' : '') + '</div>' : '') +
     '<div><span>ที่มา</span>' + esc({ BOOK: 'ลงเอง', BRANCH: 'ผู้ดูแลศูนย์', CENTRAL: 'เจ้าหน้าที่กลาง', IMPORT: 'นำเข้าจากระบบเดิม', LEGACY: 'ระบบเดิม' }[x.source] || x.source) + '</div></div>' +
     (x.flags.length ? '<div class="mt-2">' + flagChips(x.flags, 8, x.stopNote) + '</div>' : '') +
     (x.stopNote ? '<div class="dd-stop mt-2"><i class="bi bi-person-dash"></i> ' + esc(x.stopNote) + '</div>' : '') +
     (x.attachIds.length ? '<div class="mt-2">' + x.attachIds.map(function(a, i){ return '<button class="btn btn-sm btn-ghost me-1" onclick="viewAttach(\'' + a + '\',' + (ed ? 'function(){loadEntry()}' : 'null') + ')"><i class="bi bi-paperclip"></i> ใบลืมสแกน ' + (i + 1) + '</button>'; }).join('') + '</div>' : '');
   if (ed && x.workStatus !== 'ABSENT') {
     body += '<hr><div class="row g-2"><div class="col-sm-6"><label class="form-label" for="ddTime">เวลา</label><select class="form-select" id="ddTime">' + times.map(function(t){ return '<option' + (t === x.timeIn + '-' + x.timeOut ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '<option value="_">กำหนดเอง…</option></select></div>' +
-      ((x.slot === 'D' && !x.partTime || x.payMode) && has('ADMIN') ? '<div class="col-sm-6"><label class="form-label" for="ddPay">การจ่ายเวรนี้</label><select class="form-select" id="ddPay"><option value="">ตามข้อมูลบุคลากร</option><option value="HOURLY"' + (x.payMode === 'HOURLY' ? ' selected' : '') + '>จ่ายรายชั่วโมง</option><option value="FULLTIME"' + (x.payMode === 'FULLTIME' ? ' selected' : '') + '>Full Time (ประจำศูนย์)</option></select></div>' : '') + '</div>';
+      (x.slot === 'D' || x.payMode ? '<div class="col-sm-6">' + payModeSelect('ddPay', x.payMode, o.payMode ? null : o.partTime) + '</div>' : '') + '</div>';
+    // ชุด 10: งดค่าอาหาร (เวรกลางวันที่ไม่ได้จ่ายรายชั่วโมง หรือรายการที่งดไว้แล้ว)
+    if (x.slot === 'D' && (x.payType !== 'HOURLY' || x.mealOff)) body += '<div class="row g-2 mt-1"><div class="col-sm-6"><label class="form-label" for="ddMeal">งดค่าอาหาร</label><select class="form-select" id="ddMeal"><option value="">ไม่งด (ตามสิทธิ์)</option>' +
+      Object.keys(S.boot.mealOff || {}).map(function(k){ return '<option value="' + k + '"' + (x.mealOff === k ? ' selected' : '') + '>งด · ' + esc(S.boot.mealOff[k].name) + '</option>'; }).join('') + '</select></div><div class="col-sm-6"><label class="form-label" for="ddMealN">รายละเอียด</label><input class="form-control" id="ddMealN" maxlength="120" value="' + esc(x.mealOffNote || '') + '" placeholder="เช่น อบรม CPR (บังคับเมื่อเลือก อื่น ๆ)"></div>' +
+      '<div class="col-12 small-muted">ไปราชการ/อบรม/ออกนอกสถานที่ = ไม่ต้องตรวจสแกนนิ้วของเวรนี้ · ตารางค่าอาหารแสดง "งด" พร้อมเหตุผล</div></div>';
     if (early) body += '<div class="early-box"><b><i class="bi bi-alarm"></i> สแกนออกก่อนเวลา (' + esc(x.scanOut) + ')</b><div class="seg mt-2" id="ddEarly"><button data-v="CUT"' + (x.earlyDecision === 'CUT' ? ' class="on"' : '') + '>ไม่จ่ายช่วงนี้</button><button data-v="PAY"' + (x.earlyDecision === 'PAY' ? ' class="on"' : '') + '>จ่ายเต็ม + เหตุผล</button><button data-v=""' + (!x.earlyDecision ? ' class="on"' : '') + '>ยังไม่ตัดสิน</button></div>' +
       '<textarea class="form-control mt-2" id="ddEarlyR" rows="2" placeholder="เหตุผล (บังคับ)">' + esc(x.earlyReason || '') + '</textarea></div>';
   }
@@ -563,9 +598,9 @@ function openDuty(id){
         else { u.empCode = pp.c; u.name = pp.n; u.hrPos = pp.h; u.pt = !!pp.pt; u.x = pp.x || 0; u.ds = pp.ds || ''; }
         enRedraw(); }); }, 250); } });
       if (x.scanStatus && x.scanStatus !== S.boot.scan.OK && !(r.upd[id] && r.upd[id].empCode)) btns.push({ text: '<i class="bi bi-upload"></i> แนบใบลืมสแกน', cls: 'btn-ghost', onClick: function(){ attachForm(id, function(){ loadEntry(); }); } });
-      btns.push({ text: '<i class="bi bi-check2-square"></i> ใช้ค่านี้', cls: 'btn-soft', onClick: function(){ ddSave(x, o); } });
-      if (x.workStatus === 'WORKED') btns.push({ text: 'ยกเลิกการยืนยัน', cls: 'btn-ghost', onClick: function(){ ddSave(x, o, true); if (r.conf[id]) delete r.conf[id]; else r.unc[id] = 1; enRedraw(); } });
-      else if (x.date <= S.boot.today) btns.push({ text: '<i class="bi bi-check2"></i> ตรงตามใบ', cls: 'btn-ok', onClick: function(){ ddSave(x, o, true); enConfirm([id]); } });
+      btns.push({ text: '<i class="bi bi-check2-square"></i> ใช้ค่านี้', cls: 'btn-soft', onClick: function(){ if (ddSave(x, o) === false) return false; } });
+      if (x.workStatus === 'WORKED') btns.push({ text: 'ยกเลิกการยืนยัน', cls: 'btn-ghost', onClick: function(){ if (ddSave(x, o, true) === false) return false; if (r.conf[id]) delete r.conf[id]; else r.unc[id] = 1; enRedraw(); } });
+      else if (x.date <= S.boot.today) btns.push({ text: '<i class="bi bi-check2"></i> ตรงตามใบ', cls: 'btn-ok', onClick: function(){ if (ddSave(x, o, true) === false) return false; enConfirm([id]); } });
     }
   }
   modal('รายละเอียดเวร', body, btns, 'lg');
@@ -577,6 +612,9 @@ function ddSave(x, o, quiet){
   var r = EN.dr, u = Object.assign({}, r.upd[x.id] || {}), ch = false;
   if ($('ddTime')) { var t = $('ddTime').value; if (t !== o.timeIn + '-' + o.timeOut) u.times = t; else delete u.times; ch = true; }
   if ($('ddPay')) { var pm = $('ddPay').value; if (pm !== (o.payMode || '')) u.payMode = pm; else delete u.payMode; ch = true; }
+  if ($('ddMeal')) { var mo = $('ddMeal').value, mn = $('ddMealN').value.trim();
+    if (mo === 'OTHER' && !mn) { notify('งดค่าอาหาร "อื่น ๆ" กรุณาพิมพ์รายละเอียด', 'info'); return false; }
+    if (mo !== (o.mealOff || '') || (mo && mn !== (o.mealOffNote || ''))) { u.mealOff = mo; u.mealOffNote = mo ? mn : ''; } else { delete u.mealOff; delete u.mealOffNote; } ch = true; }
   if ($('ddEarly')) { var on = document.querySelector('#ddEarly button.on'); var v = on ? on.dataset.v : ''; var rs = $('ddEarlyR').value.trim();
     if (v === 'PAY' && !rs) { notify('กรุณาใส่เหตุผลที่จ่ายเต็ม', 'info'); return false; }
     if (v !== (o.earlyDecision || '') || rs !== (o.earlyReason || '')) { u.earlyDecision = v; u.earlyReason = rs; } else { delete u.earlyDecision; delete u.earlyReason; } ch = true; }
@@ -587,11 +625,11 @@ function ddSave(x, o, quiet){
 /** บันทึกร่างทั้งหมดครั้งเดียว */
 function enSave(btn){
   var r = EN.dr, ops = [];
-  Object.keys(r.upd).forEach(function(id){ var u = r.upd[id], o = { op: 'update', id: id }; ['empCode', 'times', 'payMode', 'earlyDecision', 'earlyReason'].forEach(function(k){ if (k in u) o[k] = u[k]; }); ops.push(o); });
+  Object.keys(r.upd).forEach(function(id){ var u = r.upd[id], o = { op: 'update', id: id }; ['empCode', 'times', 'payMode', 'earlyDecision', 'earlyReason', 'mealOff', 'mealOffNote'].forEach(function(k){ if (k in u) o[k] = u[k]; }); ops.push(o); });
   Object.keys(r.abs).forEach(function(id){ ops.push({ op: 'absent', id: id, reason: r.abs[id] }); });
   Object.keys(r.res).forEach(function(id){ ops.push({ op: 'restore', id: id }); });
   Object.keys(r.unc).forEach(function(id){ ops.push({ op: 'unconfirm', id: id }); });
-  r.add.forEach(function(a){ ops.push({ op: 'add', key: a.key, positionId: a.positionId, date: a.date, slot: a.slot, empCode: a.empCode, lineNo: a.lineNo || '', worked: true }); });
+  r.add.forEach(function(a){ ops.push({ op: 'add', key: a.key, positionId: a.positionId, date: a.date, slot: a.slot, empCode: a.empCode, lineNo: a.lineNo || '', times: a.times || '', payMode: a.payMode || '', worked: true }); });
   Object.keys(r.conf).forEach(function(id){ ops.push({ op: 'confirm', id: id }); });
   if (!ops.length) return;
   api('saveEntryBatch', { ops: ops }, { btn: btn, block: 'กำลังบันทึก ' + ops.length + ' รายการ…' }).then(function(res){
@@ -698,4 +736,64 @@ function fuPrint(){
     bodyHtml: prTable([{ t: 'วันที่', f: function(x){ return thDateNum(x.date); } }, { t: 'ตำแหน่ง', f: function(x){ return posShort(x.posName) + ' ใบ ' + x.lineNo; } },
       { t: 'เวลา', f: function(x){ return x.timeIn + '–' + x.timeOut; } }, { t: 'รหัส', f: function(x){ return x.empCode; } }, { t: 'ชื่อ-นามสกุล', f: function(x){ return x.name; } }, { t: 'สแกน', f: function(x){ return (x.scanStatus || '') + (x.scanOut ? ' ' + x.scanOut : ''); } },
       { t: 'ปัญหา', f: function(x){ return x.hit.map(flagText).join(', '); } }], rows, function(x){ return 'ศูนย์' + brName(x.branchId); }) }).catch(function(){});
+}
+
+/* ================= ชุด 10 (2 ธ.ค. 69) · ปิดศูนย์ทั้งวัน / บางช่วงเวลา =================
+ * ผู้ดูแลศูนย์ตั้งได้เฉพาะศูนย์ตนเอง · เจ้าหน้าที่กลางตั้งได้ทุกศูนย์ · ต้องระบุเหตุผล
+ * ปิดทั้งวัน = ไม่จ่ายทุกเวร · ปิดบางช่วง = ตัดชั่วโมงช่วงที่ปิด และพนักงานประจำไม่ได้ค่าอาหาร · เวรที่ลงไว้แล้วติดธงส้มให้เจ้าหน้าที่กลางตรวจ */
+var CL = null;
+PAGES.closures = function(){
+  var brs = myBrs(), ym = S.clYm || S.boot.ym;
+  mount(pageHead('งานศูนย์', 'ปิดศูนย์ (ทั้งวัน / บางช่วง)', 'ตั้งวันที่ศูนย์ปิดด้วยเหตุเฉพาะของศูนย์ เช่น ไฟดับ จัดกิจกรรม · <b>ปิดทั้งวัน</b> = ไม่จ่ายทุกเวร · <b>ปิดบางช่วง</b> = ตัดชั่วโมงช่วงที่ปิด และพนักงานประจำไม่ได้ค่าอาหาร · เวรที่ลงไว้แล้วไม่ถูกลบ ระบบติดธงส้มให้ตรวจ',
+    '<button class="btn btn-brand" id="clAdd"><i class="bi bi-plus-lg"></i> เพิ่มการปิดศูนย์</button>') +
+    '<div class="filters">' + ymSelect('clYm', ym, 3, 3) + brSelect('clBr', brs, S.clBr || 'all', brs.length > 1, 'ศูนย์') + '</div>' +
+    '<div id="clBody">' + skeleton(4) + '</div>');
+  $('clYm').onchange = function(){ S.clYm = this.value; loadClosures(); };
+  $('clBr').onchange = function(){ S.clBr = this.value; loadClosures(); };
+  $('clAdd').onclick = function(){ clEdit(null); };
+  loadClosures();
+};
+function clBrIds(){ var v = $('clBr') ? $('clBr').value : 'all'; return v === 'all' || !v ? myBrs() : [v]; }
+function loadClosures(fresh){
+  if (!$('clYm')) return;
+  var ym = $('clYm').value, ids = clBrIds();
+  api('listClosures', { ym: ym, branchIds: ids }, { fresh: !!fresh, quiet: true }).then(function(r){ if ($('clYm') && $('clYm').value === ym) drawClosures(r); }).catch(function(){ if ($('clBody')) $('clBody').innerHTML = '<div class="card">' + empty('exclamation-triangle', 'โหลดข้อมูลไม่สำเร็จ') + '</div>'; });
+}
+function drawClosures(r){
+  CL = r;
+  if (!$('clBody')) return;
+  if (!r.list.length) { $('clBody').innerHTML = '<div class="card">' + empty('door-open', 'เดือน ' + esc(thYm(r.ym)) + ' ไม่มีการปิดศูนย์') + '</div>'; return; }
+  $('clBody').innerHTML = '<div class="cl-list">' + r.list.map(function(x, i){
+    return '<div class="cl-i' + (x.fromCalendar ? ' cal' : '') + '"><div class="cl-d"><b>' + esc(dateTh(x.date)) + '</b><small>' + brDot(x.branchId) + '</small></div>' +
+      '<div class="cl-t"><span class="pill ' + (x.mode === 'ALL' ? 'p-bad' : 'p-warn') + ' nodot"><i class="bi bi-slash-circle"></i> ' + esc(x.text) + '</span><span>' + esc(x.reason) + '</span>' +
+      (x.affected ? '<span class="pill p-info nodot" title="เวรที่ลงไว้ในช่วงนี้ (ติดธงส้มให้ตรวจ)">กระทบ ' + x.affected + ' เวร</span>' : '<span class="small-muted">ไม่มีเวรในช่วงนี้</span>') +
+      (x.fromCalendar ? '<span class="small-muted">ตั้งจากหน้าปฏิทินกลาง (แก้ที่หน้า "ปฏิทิน กรอบเวร")</span>' : '<span class="small-muted">' + esc(x.updatedBy) + ' · ' + esc(x.updatedAt) + '</span>') + '</div>' +
+      '<div class="d-flex gap-1">' + (x.editable ? '<button class="btn btn-sm btn-ghost" data-ce="' + i + '"><i class="bi bi-pencil"></i> แก้ไข</button><button class="btn btn-sm btn-danger-soft" data-cd="' + i + '"><i class="bi bi-trash"></i></button>' : '') + '</div></div>';
+  }).join('') + '</div>';
+  $$('[data-ce]').forEach(function(b){ b.onclick = function(){ clEdit(CL.list[+b.dataset.ce]); }; });
+  $$('[data-cd]').forEach(function(b){ b.onclick = function(){ var x = CL.list[+b.dataset.cd];
+    confirmBox('ลบการปิดศูนย์', dateTh(x.date) + ' · ' + brName(x.branchId) + ' · ' + x.text + ' (' + x.reason + ')\nเวรในช่วงนี้จะกลับมาคำนวณค่าตอบแทนตามปกติ', 'ลบ', true).then(function(ok){
+      if (ok) api('deleteClosure', { id: x.id, ym: CL.ym, branchIds: clBrIds() }, { btn: b }).then(function(r){ notify('ลบการปิดศูนย์แล้ว'); drawClosures(r.list); }).catch(function(){}); }); }; });
+}
+function clEdit(x){
+  var modes = S.boot.closeModes || {}, can = (CL && CL.canEdit) || myBrs();
+  var cur = x ? x.mode : 'ALL', ym = $('clYm').value;
+  var brs = myBrs().filter(function(b){ return can.indexOf(b) >= 0 || (x && x.branchId === b); });
+  if (!brs.length) return alertBox('แก้ไขไม่ได้', 'รอบเดือน ' + thYm(ym) + ' ของศูนย์ที่ท่านดูแลส่งเบิก/ปิดรอบแล้ว', 'info');
+  var body = '<div class="row g-2"><div class="col-sm-6"><label class="form-label" for="clDate">วันที่</label><input type="date" class="form-control" id="clDate" value="' + esc(x ? x.date : (S.boot.today.slice(0, 7) === ym ? S.boot.today : ym + '-01')) + '"></div>' +
+    '<div class="col-sm-6"><label class="form-label" for="clBrSel">ศูนย์</label><select class="form-select" id="clBrSel">' + brs.map(function(b){ return '<option value="' + b + '"' + ((x ? x.branchId : ($('clBr').value !== 'all' ? $('clBr').value : brs[0])) === b ? ' selected' : '') + '>' + esc(brName(b)) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="col-12"><label class="form-label">ช่วงที่ปิด</label><div class="cl-modes" id="clModes">' + Object.keys(modes).map(function(k){ var m = modes[k]; return '<button type="button" data-m="' + k + '"' + (k === cur ? ' class="on"' : '') + '>' + esc(m.name) + (m.from ? ' <small>' + esc(m.from + '–' + m.to) + '</small>' : '') + '</button>'; }).join('') + '</div></div>' +
+    '<div class="col-6 cl-time"><label class="form-label" for="clFrom">ตั้งแต่</label><input type="time" class="form-control" id="clFrom" value="' + esc(x && x.timeFrom || '13:00') + '"></div><div class="col-6 cl-time"><label class="form-label" for="clTo">ถึง</label><input type="time" class="form-control" id="clTo" value="' + esc(x && x.timeTo || '16:00') + '"></div>' +
+    '<div class="col-12"><label class="form-label" for="clReason">เหตุผล (บังคับ)</label><input class="form-control" id="clReason" maxlength="120" value="' + esc(x ? x.reason : '') + '" placeholder="เช่น ไฟดับ · จัดกิจกรรม · ปรับปรุงสถานที่"></div>' +
+    '<div class="col-12 small-muted">ปิดทั้งวัน = ไม่จ่ายทุกเวรของวันนั้น · ปิดบางช่วง = ตัดชั่วโมงช่วงที่ปิด (เช่น วันหยุด 08–16 ปิดบ่าย จ่าย 4 ชม.) และพนักงานประจำไม่ได้ค่าอาหาร · ลงเวรใหม่ในช่วงที่ปิดไม่ได้</div></div>';
+  modal(x ? 'แก้ไขการปิดศูนย์' : 'เพิ่มการปิดศูนย์', body, [{ text: 'ยกเลิก', cls: 'btn-ghost' }, { text: '<i class="bi bi-save"></i> บันทึก', cls: 'btn-brand', onClick: function(btn){
+    var m = (document.querySelector('#clModes button.on') || {}).dataset || {}, mode = m.m || 'ALL', why = $('clReason').value.trim();
+    if (!$('clDate').value) { notify('กรุณาเลือกวันที่', 'info'); return false; }
+    if (!why) { notify('กรุณาระบุเหตุผล', 'info'); $('clReason').focus(); return false; }
+    api('saveClosure', { id: x ? x.id : '', date: $('clDate').value, branchId: $('clBrSel').value, mode: mode, timeFrom: $('clFrom').value, timeTo: $('clTo').value, reason: why, ym: $('clYm').value, branchIds: clBrIds() }, { btn: btn }).then(function(r){
+      mdlHide(); notify('บันทึกการปิดศูนย์แล้ว' + (r.affected ? ' · มีเวรในช่วงนี้ ' + r.affected + ' รายการ (ติดธงส้มให้ตรวจ)' : '')); drawClosures(r.list); }).catch(function(){});
+    return false; } }]);
+  var sync = function(){ var on = document.querySelector('#clModes button.on'); $$('.cl-time').forEach(function(el){ el.style.display = on && on.dataset.m === 'TIME' ? '' : 'none'; }); };
+  $$('#clModes button').forEach(function(b){ b.onclick = function(){ $$('#clModes button').forEach(function(y){ y.classList.toggle('on', y === b); }); sync(); }; });
+  sync();
 }

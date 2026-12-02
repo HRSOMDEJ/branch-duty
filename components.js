@@ -739,6 +739,7 @@ function parseCell(t){
     if (!k) return { error: 'ไม่รู้จัก "' + t.charAt(i) + '" ใช้ ' + slotL('D').s + ' หรือ ' + slotL('E').s + ' (ต่อท้ายเลขได้ เช่น ' + slotL('D').s + '2)' };
     i++;
     if (t.charAt(i) === '*') i++; else { var m = t.slice(i).match(/^\d+/); if (m) { if (+m[0] < 1) return { error: 'เลขเวลาต้องเริ่มที่ 1' }; i += m[0].length; } }
+    if (t.charAt(i) === '$' || t.charAt(i) === '#') i++;   // ชุด 10: $ = จ่ายรายชั่วโมงเวรนี้ · # = ไม่จ่ายรายชั่วโมง (ประจำศูนย์)
     if (out.indexOf(k) >= 0) return { error: slotL(k).s + ' ซ้ำในช่องเดียวกัน' };
     out.push(k);
   }
@@ -749,6 +750,23 @@ function timeLegend(P){
   var f = function(s, list){ return (list || []).map(function(k, i){ return '<span class="tl-k"><b>' + esc(slotL(s).s + (i ? i + 1 : '')) + '</b> ' + esc(k.replace('-', '–')) + '</span>'; }).join(''); };
   return '<span class="time-lg">' + f('D', P.day) + f('E', P.eve) + '</span>';
 }
+/** ชุด 10: ครึ่งเวรของตัวย่อในช่อง (เทียบเวลามาตรฐานของตำแหน่ง) 'AM' / 'PM' / '' */
+var HALF_KEYS = { '08:00-12:00': 'AM', '12:00-16:00': 'PM' };
+function tokHalf(raw, P){
+  if (!P || !P.day || String(raw).charAt(1) === '*') return '';
+  var m = String(raw || '').match(/^.(\d*)/), n = m && m[1] ? +m[1] : 1;
+  var key = P.day[n - 1] || ''; return ((S.boot && S.boot.halfShifts) || HALF_KEYS)[key] || '';
+}
+/** ชุด 10: นับกรอบของช่อง (ครึ่งเวร = 0.5 · ตรวจแยกเช้า/บ่าย) toks = [{slot, raw}] ของทุกคนในวันนั้น */
+function slotLoad(toks, P){
+  var o = { D: 0, E: 0, am: 0, pm: 0 };
+  (toks || []).forEach(function(t){
+    if (t.slot === 'E') { o.E++; return; }
+    var h = tokHalf(t.raw, P);
+    if (h) { o.D += 0.5; if (h === 'AM') o.am++; else o.pm++; } else { o.D++; o.am++; o.pm++; }
+  });
+  return o;
+}
 function cellText(slots){ return ['D', 'E'].filter(function(k){ return slots.indexOf(k) >= 0; }).map(function(k){ return slotL(k).s; }).join(''); }
 /** แยกข้อความในช่องเป็นรายการตัวย่อ [{slot, raw}] (null = รูปแบบไม่ถูกต้อง) */
 function cellToks(v){
@@ -756,6 +774,7 @@ function cellToks(v){
   while (i < s.length) {
     var ch = s.charAt(i), k = m[ch] || m[ch.toUpperCase()]; if (!k) return null;
     var j = i + 1; if (s.charAt(j) === '*') j++; else while (j < s.length && /\d/.test(s.charAt(j))) j++;
+    if (s.charAt(j) === '$' || s.charAt(j) === '#') j++;
     out.push({ slot: k, raw: s.slice(i, j) }); i = j;
   }
   return out;
@@ -793,9 +812,9 @@ function SheetGrid(cfg){
   };
   G.render = function(){
     var anyEdit = cfg.rows.some(function(r){ return r.editable; }) || cfg.canAdd;
-    var h = '<div class="sg-bar">' + (anyEdit ? '<span class="small-muted"><i class="bi bi-keyboard"></i> พิมพ์ <b>' + esc(slotL('D').s) + '</b> = ' + esc(slotL('D').name) + ' · <b>' + esc(slotL('E').s) + '</b> = ' + esc(slotL('E').name) + ' · <b>' + esc(slotL('D').s + slotL('E').s) + '</b> = ทั้งวัน · <b>' + esc(slotL('D').s) + '2</b> = เวลามาตรฐานแบบที่ 2 · ลบช่องให้ว่าง = ยกเลิกเวร · วางจาก Excel ได้</span>' : '<span class="small-muted"><i class="bi bi-eye"></i> เปิดดูอย่างเดียว · เอาเมาส์ชี้ช่องเพื่อดูใบเซ็นชื่อที่</span>') +
+    var h = '<div class="sg-bar">' + (anyEdit ? '<span class="small-muted"><i class="bi bi-keyboard"></i> พิมพ์ <b>' + esc(slotL('D').s) + '</b> = ' + esc(slotL('D').name) + ' · <b>' + esc(slotL('E').s) + '</b> = ' + esc(slotL('E').name) + ' · <b>' + esc(slotL('D').s + slotL('E').s) + '</b> = ทั้งวัน · <b>' + esc(slotL('D').s) + '2</b> = ครึ่งเช้า 08–12 · <b>' + esc(slotL('D').s) + '3</b> = ครึ่งบ่าย 12–16 (นับครึ่งคน) · ต่อท้าย <b>$</b> = จ่ายรายชั่วโมงเวรนี้ · <b>#</b> = ไม่จ่ายรายชั่วโมง · ลบช่องให้ว่าง = ยกเลิกเวร · วางจาก Excel ได้</span>' : '<span class="small-muted"><i class="bi bi-eye"></i> เปิดดูอย่างเดียว · เอาเมาส์ชี้ช่องเพื่อดูใบเซ็นชื่อที่</span>') +
       '<span class="ms-auto d-flex gap-2 align-items-center"><span class="sg-cnt" id="' + U + 'Cnt"></span>' + (anyEdit ? '<button class="btn btn-sm btn-ghost" type="button" id="' + U + 'Undo" disabled><i class="bi bi-arrow-counterclockwise"></i> ยกเลิกที่แก้</button><button class="btn btn-sm btn-brand" type="button" id="' + U + 'Save" disabled><i class="bi bi-save"></i> บันทึกตาราง</button>' : '') + '</span></div>';
-    h += '<div class="sg-wrap"><table class="sg"><thead><tr><th class="sg-code">รหัส</th><th class="sg-name">ชื่อ-นามสกุล</th><th class="sg-hp">ตำแหน่ง (HR)</th>' + dates.map(function(x){ return '<th class="' + dk(x.color) + '" title="' + esc(x.note || '') + '"><div>' + x.d + '</div><small>' + TH_D[x.dow] + '</small></th>'; }).join('') + '<th class="sg-tot">รวม</th></tr></thead><tbody>';
+    h += '<div class="sg-wrap"><table class="sg"><thead><tr><th class="sg-code">รหัส</th><th class="sg-name">ชื่อ-นามสกุล</th><th class="sg-hp">ตำแหน่ง (HR)</th>' + dates.map(function(x){ return '<th class="' + dk(x.color) + (x.closedNote ? ' th-cl' : '') + '" title="' + esc([x.note, x.closedNote].filter(String).join(' · ')) + '"><div>' + x.d + '</div><small>' + TH_D[x.dow] + '</small>' + (x.closedNote ? '<i class="bi bi-slash-circle cl-ic"></i>' : '') + '</th>'; }).join('') + '<th class="sg-tot">รวม</th></tr></thead><tbody>';
     var order = [], byG = {};
     (cfg.positions || []).forEach(function(p){ byG[p.id] = []; order.push(p.id); });
     cfg.rows.forEach(function(r, i){ if (!byG[r.pid]) { byG[r.pid] = []; order.push(r.pid); } byG[r.pid].push(i); });
@@ -832,21 +851,22 @@ function SheetGrid(cfg){
   function sums(){
     Object.keys(G._byG || {}).forEach(function(g){
       var tr = host.querySelector('tr.sg-sum[data-g="' + g + '"]'); if (!tr) return;
-      var q = (cfg.quota || {})[g] || [], tot = 0;
+      var q = (cfg.quota || {})[g] || [], tot = 0, P = (cfg.positions || []).filter(function(p){ return p.id === g; })[0];
       dates.forEach(function(x, di){
-        var n = { D: 0, E: 0 };
-        G._byG[g].forEach(function(i){ var p = parseCell(cfg.rows[i].cells[x.d]); if (!p.error) p.slots.forEach(function(s){ n[s]++; }); });
+        var toks = [];
+        G._byG[g].forEach(function(i){ var t = cellToks(cfg.rows[i].cells[x.d]); if (t) toks = toks.concat(t); });
+        var n = slotLoad(toks, P);   // ชุด 10: ครึ่งเวรนับ 0.5 · ตรวจแยกเช้า/บ่าย
         tot += n.D + n.E;
         var qq = q[di] || { D: 0, E: 0 }, td = tr.querySelector('[data-sd="' + x.d + '"]');
         if (!td) return;
-        var over = n.D > qq.D || n.E > qq.E, full = n.D === qq.D && n.E === qq.E && (qq.D || qq.E), gap = n.D < qq.D || n.E < qq.E;
+        var over = n.am > qq.D || n.pm > qq.D || n.E > qq.E, full = n.am === qq.D && n.pm === qq.D && n.E === qq.E && (qq.D || qq.E), gap = n.am < qq.D || n.pm < qq.D || n.E < qq.E;
         td.innerHTML = (qq.D || qq.E || n.D || n.E) ? '<span class="qd">' + n.D + '/' + qq.D + '</span><span class="qd">' + n.E + '/' + qq.E + '</span>' : '';
         td.className = dk(x.color) + (over ? ' q-over' : full ? ' q-full' : gap ? ' q-gap' : '');
       });
       var tt = tr.querySelector('[data-st]'); if (tt) tt.textContent = tot;
     });
   }
-  function rowTotal(r){ var n = 0; Object.keys(r.cells).forEach(function(d){ var p = parseCell(r.cells[d]); if (!p.error) n += p.slots.length; }); return n || ''; }
+  function rowTotal(r){ var n = 0, P = (cfg.positions || []).filter(function(p){ return p.id === r.pid; })[0]; Object.keys(r.cells).forEach(function(d){ var t = cellToks(r.cells[d]); if (t) { var l = slotLoad(t, P); n += l.D + l.E; } }); return n || ''; }
   function count(){
     var n = Object.keys(G.dirty).length;
     if ($(U + 'Cnt')) $(U + 'Cnt').innerHTML = n ? '<span class="pill p-warn nodot">แก้ไข ' + n + ' ช่อง</span>' : '';
